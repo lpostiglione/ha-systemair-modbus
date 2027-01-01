@@ -32,6 +32,7 @@ from .const import (
     REG_HC_TEMP_IN4,
     REG_HC_TEMP_IN5,
     REG_HC_TEMP_SP,
+    REG_HC_TEMP_STATE,
     REG_HC_WC_SIGNAL,
     REG_HC_WH_SIGNAL,
     REG_RH_SENSOR_DATA_VALID,
@@ -61,6 +62,7 @@ class SensorDesc:
     device_class: SensorDeviceClass | None = None
     state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
     exists: Callable[[dict[int, int]], bool] = lambda data: True
+    valid: Callable[[dict[int, int]], bool] = lambda data: True
 
 
 @dataclass(frozen=True)
@@ -101,9 +103,8 @@ SENSORS = (
         REG_RH_SENSOR_VALUE,
         PERCENTAGE,
         SensorDeviceClass.HUMIDITY,
-        exists=lambda data: (
-            data[REG_RH_SENSOR_PRESENT] == 1 and data[REG_RH_SENSOR_DATA_VALID] == 1
-        ),
+        exists=lambda data: data[REG_RH_SENSOR_PRESENT] == 1,
+        valid=lambda data: data[REG_RH_SENSOR_DATA_VALID] == 1,
     ),
     # The analog output drives a water heater only
     SensorDesc(
@@ -187,9 +188,14 @@ class SystemairRegisterSensor(SystemairEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the value of the register."""
-        raw = self.coordinator.data[self._desc.reg]
+        data = self.coordinator.data
+        if not self._desc.valid(data):
+            return None
+        raw = data[self._desc.reg]
         if not isinstance(self._desc, TemperatureDesc):
             return raw
+        if data[REG_HC_TEMP_STATE] >> (self._desc.reg - REG_HC_TEMP_IN1) & 1:
+            return None  # the unit reports a fault of this probe
         if raw >= 0x8000:
             raw -= 0x10000
         # A probe that is missing or broken reads about -40.4

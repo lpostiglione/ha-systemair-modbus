@@ -25,21 +25,21 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_UNIT_ID,
     DOMAIN,
+    MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     REG_SYSTEM_TYPE,
 )
 from .coordinator import create_client
 
-SCAN_INTERVAL = vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=3600))
+# Whole numbers only: coercing would turn unit 1.9 into another unit
+SCAN_INTERVAL = vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL))
 
 ADDRESS_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): vol.All(str, vol.Strip, vol.Length(min=1)),
-        vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=65535)
-        ),
+        vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(int, vol.Range(min=1, max=65535)),
         vol.Required(CONF_UNIT_ID, default=DEFAULT_UNIT_ID): vol.All(
-            vol.Coerce(int), vol.Range(min=0, max=255)
+            int, vol.Range(min=0, max=255)
         ),
     }
 )
@@ -61,7 +61,9 @@ async def _async_check(host: str, port: int, unit: int) -> dict[str, str]:
         return {"base": "no_answer"}
     finally:
         client.close()
-    return {"base": "no_answer"} if response.isError() else {}
+    if response.isError() or len(response.registers) != 1:
+        return {"base": "no_answer"}
+    return {}
 
 
 class SystemairConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -89,6 +91,7 @@ class SystemairConfigFlow(ConfigFlow, domain=DOMAIN):
             errors = await _async_check(
                 user_input[CONF_HOST], user_input[CONF_PORT], user_input[CONF_UNIT_ID]
             )
+            self._abort_if_configured(user_input)  # by another flow, during the check
             if not errors:
                 return self.async_create_entry(title=DEFAULT_NAME, data=user_input)
 
@@ -107,11 +110,14 @@ class SystemairConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._abort_if_configured(user_input)
             # At the same address the entry's own connection may be the only one the unit serves
-            if any(user_input[key] != entry.data[key] for key in (CONF_HOST, CONF_PORT)):
-                errors = await _async_check(
-                    user_input[CONF_HOST], user_input[CONF_PORT], user_input[CONF_UNIT_ID]
-                )
-            if not errors:
+            if entry.state.recoverable:
+                await self.hass.config_entries.async_unload(entry.entry_id)
+            errors = await _async_check(
+                user_input[CONF_HOST], user_input[CONF_PORT], user_input[CONF_UNIT_ID]
+            )
+            if errors:
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            else:
                 return self.async_update_reload_and_abort(
                     entry,
                     unique_id=None,  # was made from the host before version 0.5

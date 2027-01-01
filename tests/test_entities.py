@@ -152,10 +152,53 @@ async def test_fan_auto(hass, unit, entry):
 
 
 async def test_quick_second_command_shows(hass, unit, loaded):
-    """Home Assistant delays the second poll, not the value."""
+    """A second command right after the first shows too."""
     await call(hass, "fan", "set_percentage", FAN, percentage=100)
-    await call(hass, "fan", "set_percentage", FAN, percentage=33)
-    assert hass.states.get(FAN).attributes["percentage"] == 33
+    await call(hass, "fan", "set_percentage", FAN, percentage=66)
+    assert hass.states.get(FAN).attributes["percentage"] == 66
+
+
+@pytest.mark.parametrize(
+    ("polled", "panel", "stop_allowed", "service", "writes"),
+    [
+        (0, 2, 1, "turn_off", [(101, 0)]),
+        (0, 2, 0, "turn_off", [(101, 1)]),
+        (2, 0, 1, "turn_on", [(101, 1)]),
+    ],
+)
+async def test_panel_was_used_since_the_last_poll(
+    hass, unit, entry, polled, panel, stop_allowed, service, writes
+):
+    """A command is not skipped because of a state that is no longer true."""
+    unit.registers |= {101: polled, 114: stop_allowed}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    unit.registers[101] = panel
+    await call(hass, "fan", service, FAN)
+    assert unit.writes == writes
+
+
+async def test_turn_on_without_an_answer_raises(hass, unit, loaded):
+    """Nothing was written, but not because the fan is on."""
+    unit.silent = True
+    with pytest.raises(HomeAssistantError, match="does not answer"):
+        await call(hass, "fan", "turn_on", FAN)
+
+
+@pytest.mark.parametrize(
+    ("level", "service", "written"),
+    [
+        (4, "increase_speed", 3),
+        (4, "decrease_speed", 1),
+        (2, "increase_speed", 3),
+        (2, "decrease_speed", 1),
+    ],
+)
+async def test_speed_steps(hass, unit, entry, level, service, written):
+    """Auto has no speed to step from, and slower does not mean off there."""
+    unit.registers[101] = level
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await call(hass, "fan", service, FAN)
+    assert unit.writes == [(101, written)]
 
 
 async def test_heating_level(hass, unit, loaded):
@@ -169,7 +212,26 @@ async def test_heating_level(hass, unit, loaded):
     assert hass.states.get(HEATING).state == "unknown"
 
 
-@pytest.mark.parametrize("fault", ["refuse_writes", "silent"])
+async def test_faulty_probe(hass, unit, loaded):
+    """A reading the unit itself does not trust stays out of the statistics."""
+    unit.registers[219] = 0b10000  # sensor 5
+    await pass_time(hass, 11)
+    name = "sensor.systemair_ventilation"
+    assert hass.states.get(f"{name}_outdoor_air_temperature").state == "unknown"
+    assert hass.states.get(f"{name}_supply_air_temperature").state == "19.0"
+
+
+async def test_humidity_not_valid_yet(hass, unit, entry):
+    """A humidity sensor that is not ready at the start needs no reload."""
+    unit.registers |= {381: 47, 383: 0, 655: 1}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert hass.states.get("sensor.systemair_ventilation_relative_humidity").state == "unknown"
+    unit.registers[383] = 1
+    await pass_time(hass, 11)
+    assert hass.states.get("sensor.systemair_ventilation_relative_humidity").state == "47"
+
+
+@pytest.mark.parametrize("fault", ["refuse_writes", "confirm_wrongly", "silent"])
 async def test_failed_command_raises(hass, unit, loaded, fault):
     """The user sees that nothing changed."""
     setattr(unit, fault, True)

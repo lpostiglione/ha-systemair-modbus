@@ -91,7 +91,9 @@ async def test_connection_dropped_in_a_poll(hass, unit, loaded):
 async def test_one_connection_is_kept_and_closed(hass, unit, loaded):
     """Polls share a connection, reload replaces it, unload closes it."""
     for i in range(1, 4):
+        unit.registers[214] = 200 + i
         await pass_time(hass, 11 * i)
+        assert hass.states.get(SUPPLY).state == f"20.{i}"
     assert unit.accepted == 1
 
     assert await hass.config_entries.async_reload(loaded.entry_id)
@@ -121,9 +123,17 @@ async def test_cancelled_poll_does_not_connect_again(hass, unit, loaded):
     await settle(unit, 0)
 
 
-@pytest.mark.parametrize("stored", [0, -5])
-async def test_stored_scan_interval_without_limits(hass, unit, entry, stored):
+async def test_answer_of_wrong_length(hass, unit, loaded):
+    """An answer that does not fit the request counts as a bad connection."""
+    unit.wrong_length = 201
+    await pass_time(hass, 11)
+    assert hass.states.get(SUPPLY).state == "unavailable"
+    await settle(unit, 0)
+
+
+@pytest.mark.parametrize(("stored", "used"), [(0, 5), (-5, 5), (86400, 3600)])
+async def test_stored_scan_interval_without_limits(hass, unit, entry, stored, used):
     """Earlier versions accepted any number: 0 never polled, a negative one without a pause."""
     hass.config_entries.async_update_entry(entry, options={"scan_interval": stored})
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.runtime_data.update_interval == timedelta(seconds=5)
+    assert entry.runtime_data.update_interval == timedelta(seconds=used)

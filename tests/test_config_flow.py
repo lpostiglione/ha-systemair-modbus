@@ -1,6 +1,8 @@
 """Config flow, options and diagnostics."""
 
+import asyncio
 import json
+from unittest.mock import patch
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -31,19 +33,26 @@ async def test_new_unit(hass, unit):
 
 @pytest.mark.parametrize(
     ("fault", "error"),
-    [("off", "cannot_connect"), ("silent", "no_answer"), ("unit_id", "no_answer")],
+    [
+        ("off", "cannot_connect"),
+        ("silent", "no_answer"),
+        ("unit_id", "no_answer"),
+        ("length", "no_answer"),
+    ],
 )
 async def test_wrong_address(hass, unit, fault, error):
     """What is wrong is named, the check closes its connection, and a second try works."""
     if fault == "off":
         await unit.stop()
     unit.silent = fault == "silent"
+    unit.wrong_length = 501 if fault == "length" else None
     result = await submit(hass, host=HOST, port=unit.port, unit_id=7 if fault == "unit_id" else 1)
     assert result["errors"] == {"base": error}
 
     if fault == "off":
         await unit.start()
     unit.silent = False
+    unit.wrong_length = None
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": HOST, "port": unit.port, "unit_id": 1}
     )
@@ -51,7 +60,15 @@ async def test_wrong_address(hass, unit, fault, error):
 
 
 @pytest.mark.parametrize(
-    "data", [{"host": " "}, {"port": 0}, {"unit_id": 256}, {"scan_interval": 0}]
+    "data",
+    [
+        {"host": " "},
+        {"port": 0},
+        {"port": 502.9},
+        {"unit_id": 256},
+        {"unit_id": 1.9},
+        {"scan_interval": 0},
+    ],
 )
 async def test_values_out_of_range(hass, data):
     """Values that cannot work are refused by the form."""
@@ -89,14 +106,34 @@ async def test_new_address(hass, unit, loaded):
         await other.stop()
 
 
-async def test_new_address_is_checked(hass, unit, loaded):
-    """A wrong address is not stored. The same one is not checked: the unit is busy with us."""
+async def test_two_forms_at_once(hass, unit):
+    """Two forms submitted together make one entry."""
+
+    async def check(*address):
+        await asyncio.sleep(0.01)
+        return {}
+
+    data = {"host": HOST, "port": unit.port}
+    with patch("custom_components.systemair.config_flow._async_check", check):
+        results = await asyncio.gather(submit(hass, **data), submit(hass, **data))
+    assert sorted(result["type"] for result in results) == ["abort", "create_entry"]
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+@pytest.mark.parametrize(
+    ("wrong", "error"), [({"port": 1}, "cannot_connect"), ({"unit_id": 7}, "no_answer")]
+)
+async def test_new_address_is_checked(hass, unit, loaded, wrong, error):
+    """A wrong address is not stored, and the entry goes on with the old one."""
     flow = await loaded.start_reconfigure_flow(hass)
+    before = dict(loaded.data)
     result = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], {"host": HOST, "port": 1, "unit_id": 1}
+        flow["flow_id"], {"host": HOST, "port": unit.port, "unit_id": 1, **wrong}
     )
-    assert result["errors"] == {"base": "cannot_connect"}
-    assert loaded.data["port"] == unit.port
+    assert result["errors"] == {"base": error}
+    await hass.async_block_till_done()
+    assert loaded.data == before
+    assert loaded.state is ConfigEntryState.LOADED
 
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"], {"host": HOST, "port": unit.port, "unit_id": 1}

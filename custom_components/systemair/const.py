@@ -25,6 +25,7 @@ REG_HC_TEMP_IN2 = 215  # Extract (x10 °C)
 REG_HC_TEMP_IN3 = 216  # Exhaust/Preheater (x10 °C)
 REG_HC_TEMP_IN4 = 217  # Overheat/Frost (x10 °C)
 REG_HC_TEMP_IN5 = 218  # Outdoor (x10 °C)
+REG_HC_TEMP_STATE = 219  # one fault bit for each of the sensors 1 to 5
 REG_HC_PREHEATER_TYPE = 220  # 0: No preheater, 1: Electrical preheater
 
 # Rotor / Damper
@@ -89,3 +90,4 @@ DEFAULT_PORT = 502
 DEFAULT_UNIT_ID = 1
 DEFAULT_SCAN_INTERVAL = 10  # seconds
 MIN_SCAN_INTERVAL = 5  # seconds
+MAX_SCAN_INTERVAL = 3600  # seconds

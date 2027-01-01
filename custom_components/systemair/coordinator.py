@@ -8,7 +8,7 @@ from datetime import timedelta
 import logging
 
 from pymodbus.client import AsyncModbusTcpClient
-from pymodbus.exceptions import ModbusException
+from pymodbus.exceptions import ModbusException, ModbusIOException
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -21,6 +21,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_UNIT_ID,
     DEFAULT_SCAN_INTERVAL,
+    MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 
@@ -68,7 +69,9 @@ class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
             config_entry=entry,
             name="systemair coordinator",
             # Before version 0.5 any number could be stored, 0 and negative ones too
-            update_interval=timedelta(seconds=max(MIN_SCAN_INTERVAL, interval)),
+            update_interval=timedelta(
+                seconds=min(MAX_SCAN_INTERVAL, max(MIN_SCAN_INTERVAL, interval))
+            ),
         )
         self._host: str = entry.data[CONF_HOST]
         self._port: int = entry.data[CONF_PORT]
@@ -119,7 +122,7 @@ class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
                 address=first - 1, count=count, device_id=self._unit
             )
             if response.isError() or len(response.registers) != count:
-                raise UpdateFailed(f"The unit did not return registers from {first}: {response}")
+                raise ModbusIOException(f"No registers from {first} on: {response}")
             data.update(enumerate(response.registers, first))
         return data
 
@@ -140,7 +143,8 @@ class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
             )
         except (ConnectionError, ModbusException) as err:
             raise HomeAssistantError(f"Could not write to the ventilation unit: {err}") from err
-        if response.isError():
+        # The unit answers a write with the same register and value
+        if response.isError() or (response.address, response.registers) != (register - 1, [value]):
             raise HomeAssistantError(f"The ventilation unit refused the change: {response}")
         self.async_set_updated_data({**self.data, register: value})
         await self.async_request_refresh()  # the values that follow, such as the fan speeds
