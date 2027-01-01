@@ -32,6 +32,8 @@ TIMEOUT = 5  # seconds, for connecting and for each answer
 
 # Modbus function codes
 READ_HOLDING_REGISTERS = 3
+READ_REFUSED = READ_HOLDING_REGISTERS | 0x80
+NO_SUCH_REGISTER = 2  # the reason given with a refusal
 WRITE_REGISTER = 6
 
 # What one poll reads: first register, numbered from 1 as in the manual, and count
@@ -46,7 +48,7 @@ BLOCKS = (
     (651, 6),  # humidity sensor present
     (REG_ALARMS_ALL, 1),
 )
-# A unit that refuses one of these still works, without the entities' values
+# A unit that has no such register still works, without the entities' values
 OPTIONAL = (REG_ALARMS_ALL,)
 
 type SystemairConfigEntry = ConfigEntry[SystemairCoordinator]
@@ -68,7 +70,11 @@ async def async_read_unit(client: AsyncModbusTcpClient, unit: int) -> dict[int, 
         response = await client.read_holding_registers(
             address=first - 1, count=count, device_id=unit
         )
-        if response.isError() and first in OPTIONAL:
+        if (
+            first in OPTIONAL
+            and response.function_code == READ_REFUSED
+            and response.exception_code == NO_SUCH_REGISTER
+        ):
             continue
         # A refusal has another function code
         if response.function_code != READ_HOLDING_REGISTERS or len(response.registers) != count:

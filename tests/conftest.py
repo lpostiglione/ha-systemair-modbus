@@ -42,6 +42,7 @@ class FakeUnit:
         self.read_function = 3
         self.wrong_length: int | None = None  # the first register of a block
         self.refuse_read: int | None = None  # the first register of a block
+        self.refusal = bytes([0x83, 2])  # no such register
         self.drop_after: int | None = None  # close the connection after this many answers
         self.accepted = 0
         self.writes: list[tuple[int, int]] = []
@@ -67,7 +68,7 @@ class FakeUnit:
         if self.silent or unit != 1:
             return None
         if pdu[0] == 3 and number == self.refuse_read:
-            return bytes([0x83, 2])
+            return self.refusal
         if pdu[0] == 3:
             if number == self.wrong_length:
                 value += 1

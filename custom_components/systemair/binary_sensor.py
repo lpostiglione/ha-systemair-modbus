@@ -22,7 +22,8 @@ async def async_setup_entry(
     async_add_entities(
         [
             SystemairAlarm(coordinator, "Filter alarm", "filter_alarm", ALARM_FILTER),
-            # Everything else, so that a filter that is due does not hide a fault
+            # Everything else, so that a filter that is due does not hide a fault. Also bits the
+            # manual does not name: better an alarm to look up than one that nobody sees.
             SystemairAlarm(coordinator, "Alarm", "alarm", 0xFFFF & ~ALARM_FILTER),
         ]
     )

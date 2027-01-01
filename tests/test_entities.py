@@ -268,13 +268,33 @@ async def test_unit_without_alarms(hass, unit, entry):
     """Unknown is not "no alarm", and the rest works."""
     unit.refuse_read = 801
     assert await hass.config_entries.async_setup(entry.entry_id)
+    assert hass.states.get("binary_sensor.systemair_ventilation_filter_alarm").state == "unknown"
     assert hass.states.get("binary_sensor.systemair_ventilation_alarm").state == "unknown"
     assert hass.states.get(FAN).state == "on"
 
 
-async def test_refused_block_fails_the_poll(hass, unit, loaded):
-    """A block every unit has is not skipped."""
-    unit.refuse_read = 201
+async def test_alarms_refused_for_a_while(hass, unit, loaded):
+    """An alarm that was on does not stay on, nor go off, without the unit saying so."""
+    alarms = [f"binary_sensor.systemair_ventilation_{name}" for name in ("filter_alarm", "alarm")]
+    unit.registers[801] = 0b1001
+    for i, (refused, state) in enumerate([(None, "on"), (801, "unknown"), (None, "on")], 1):
+        unit.refuse_read = refused
+        await pass_time(hass, 11 * i)
+        assert [hass.states.get(alarm).state for alarm in alarms] == [state, state]
+
+
+@pytest.mark.parametrize(
+    ("block", "refusal"),
+    [
+        (201, bytes([0x83, 2])),  # every unit has it
+        (801, bytes([0x83, 4])),  # the unit failed
+        (801, bytes([0x83, 11])),  # the gateway got no answer
+        (801, bytes([0x84, 2])),  # the answer to something else
+    ],
+)
+async def test_other_refusals_fail_the_poll(hass, unit, loaded, block, refusal):
+    """Only a register the unit does not have is skipped."""
+    unit.refuse_read, unit.refusal = block, refusal
     await pass_time(hass, 11)
     assert hass.states.get(FAN).state == "unavailable"
 
