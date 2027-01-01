@@ -1,54 +1,134 @@
+"""Config flow, options and diagnostics."""
+
+import json
+
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.helpers.json import JSONEncoder
 import pytest
-from homeassistant.const import CONF_HOST
-from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.config_entries import SOURCE_USER
 
-from systemair.const import DOMAIN
+from custom_components.systemair.const import DOMAIN
+from custom_components.systemair.diagnostics import async_get_config_entry_diagnostics
 
-
-@pytest.mark.asyncio
-async def test_user_flow_minimal(hass):
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_USER},
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "user"
-
-    result2 = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {CONF_HOST: "10.0.0.10"},
-    )
-
-    assert result2["type"] == FlowResultType.CREATE_ENTRY
-    assert result2["title"]
-    assert result2["data"][CONF_HOST] == "10.0.0.10"
+from .conftest import HOST, FakeUnit
 
 
-@pytest.mark.asyncio
-async def test_unique_id_enforced(hass):
-    # First add entry
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_USER},
-    )
+async def submit(hass, **data):
+    """Open the form for a new unit and submit it."""
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert flow["step_id"] == "user"
+    return await hass.config_entries.flow.async_configure(flow["flow_id"], data)
+
+
+async def test_new_unit(hass, unit):
+    """The address is checked, stripped and stored."""
+    result = await submit(hass, host=f" {HOST} ", port=unit.port)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"host": HOST, "port": unit.port, "unit_id": 1, "scan_interval": 10}
+    await hass.async_block_till_done()
+    assert result["result"].state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize(
+    ("fault", "error"),
+    [("off", "cannot_connect"), ("silent", "no_answer"), ("unit_id", "no_answer")],
+)
+async def test_wrong_address(hass, unit, fault, error):
+    """What is wrong is named, the check closes its connection, and a second try works."""
+    if fault == "off":
+        await unit.stop()
+    unit.silent = fault == "silent"
+    result = await submit(hass, host=HOST, port=unit.port, unit_id=7 if fault == "unit_id" else 1)
+    assert result["errors"] == {"base": error}
+
+    if fault == "off":
+        await unit.start()
+    unit.silent = False
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {CONF_HOST: "192.168.1.2"},
+        result["flow_id"], {"host": HOST, "port": unit.port, "unit_id": 1}
     )
-    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["type"] is FlowResultType.CREATE_ENTRY
 
-    # Second attempt with same host should abort due to unique ID
-    result2 = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_USER},
-    )
-    # form shown
-    assert result2["type"] == FlowResultType.FORM
 
-    result3 = await hass.config_entries.flow.async_configure(
-        result2["flow_id"],
-        {CONF_HOST: "192.168.1.2"},
+@pytest.mark.parametrize(
+    "data", [{"host": " "}, {"port": 0}, {"unit_id": 256}, {"scan_interval": 0}]
+)
+async def test_values_out_of_range(hass, data):
+    """Values that cannot work are refused by the form."""
+    with pytest.raises(InvalidData):
+        await submit(hass, **{"host": HOST, **data})
+
+
+async def test_same_unit_twice(hass, loaded, unit):
+    """The same unit is refused. Another one behind the same gateway is not a duplicate."""
+    result = await submit(hass, host=HOST, port=unit.port)
+    assert result["reason"] == "already_configured"
+    result = await submit(hass, host=HOST, port=unit.port, unit_id=2)
+    assert result["type"] is FlowResultType.FORM  # not aborted; there is no unit 2 here
+
+
+async def test_new_address(hass, unit, loaded):
+    """A moved unit keeps its entry, and with it the IDs of its entities."""
+    flow = await loaded.start_reconfigure_flow(hass)
+    other = FakeUnit()
+    other.registers[214] = 201
+    await other.start()
+    try:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"host": HOST, "port": other.port, "unit_id": 1}
+        )
+        assert result["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert loaded.data == {
+            "host": HOST, "port": other.port, "unit_id": 1, "scan_interval": 10
+        }  # fmt: skip
+        state = hass.states.get("sensor.systemair_ventilation_supply_air_temperature")
+        assert state.state == "20.1"
+    finally:
+        await hass.config_entries.async_unload(loaded.entry_id)
+        await other.stop()
+
+
+async def test_new_address_is_checked(hass, unit, loaded):
+    """A wrong address is not stored. The same one is not checked: the unit is busy with us."""
+    flow = await loaded.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"host": HOST, "port": 1, "unit_id": 1}
     )
-    assert result3["type"] == FlowResultType.ABORT
-    assert result3["reason"] == "already_configured"
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert loaded.data["port"] == unit.port
+
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"host": HOST, "port": unit.port, "unit_id": 1}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert loaded.state is ConfigEntryState.LOADED
+
+
+async def test_options(hass, loaded):
+    """A new scan interval is used at once."""
+    flow = await hass.config_entries.options.async_init(loaded.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(flow["flow_id"], {"scan_interval": 1})
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"scan_interval": 30})
+    await hass.async_block_till_done()
+    assert loaded.runtime_data.update_interval.total_seconds() == 30
+
+
+async def test_diagnostics(hass, unit, loaded):
+    """The download says what went wrong, without the address, and also without a connection."""
+    await unit.stop()
+    await loaded.runtime_data.async_refresh()
+    report = await async_get_config_entry_diagnostics(hass, loaded)
+    assert report["last_poll_ok"] is False
+    assert "Cannot connect" in report["last_error"]
+    assert report["last_good_poll"]
+    assert report["registers"][501] == 16
+    assert HOST not in json.dumps(report, cls=JSONEncoder)
+
+    await hass.config_entries.async_reload(loaded.entry_id)
+    report = await async_get_config_entry_diagnostics(hass, loaded)
+    assert report["state"] == "setup_retry"
+    assert "Cannot connect" in report["reason"]
+    assert HOST not in json.dumps(report, cls=JSONEncoder)

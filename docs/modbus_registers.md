@@ -5,6 +5,10 @@ _Columns: Name, Address, R/W, NVM, Scaling, Access (Reg/Coil), Description/Remar
 _Legend: **Y¹** values are persisted after writing 165 to REG_STORE_NVM (549). **N** under NVM means not stored; blank
 means not specified._
 
+_This is the manual for firmware 5.x. Units with firmware 4.x follow the 2014 edition, which does not have 222–236,
+381–383, 508, 655, 710–716, 803 and 862. Such a unit returns 0 for them, not an error. So 803 would always read "no
+alarm" there; 801 exists in both._
+
 ## 7.1 Registers for Fan Control
 
 | Name                          | Address | R/W | NVM | Scaling | Access (Reg/Coil) | Description/Remarks                                                                         |
