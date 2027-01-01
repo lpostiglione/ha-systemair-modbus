@@ -16,7 +16,7 @@ async def call(hass, domain, service, entity_id, **data):
 
 
 async def test_ids_and_states(hass, loaded):
-    """The IDs version 0.4 made, as automations and history depend on them."""
+    """The IDs, as automations and history depend on them. Those of 0.4 came first."""
     entities = er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)
     states = {
         entity.entity_id: (
@@ -27,6 +27,9 @@ async def test_ids_and_states(hass, loaded):
     }
     name = "systemair_ventilation"
     assert states == {
+        f"binary_sensor.{name}_filter_alarm": ("filter_alarm", "off"),
+        f"binary_sensor.{name}_alarm": ("alarm", "off"),
+        f"button.{name}_filter_replaced": ("filter_replaced", "unknown"),
         f"fan.{name}_fan": ("fan", "on"),
         f"select.{name}_heating_level": ("heating_level", "Off"),
         f"sensor.{name}_heating_target": ("208", "0"),
@@ -70,6 +73,7 @@ async def test_first_states_are_the_units(hass, unit, entry):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert states[HEATING] == "17 °C"
+    states.pop("button.systemair_ventilation_filter_replaced")  # unknown until it is pressed
     assert "unknown" not in states.values()
 
 
@@ -246,3 +250,64 @@ async def test_failed_command_raises(hass, unit, loaded, fault):
     with pytest.raises(HomeAssistantError, match="ventilation unit"):
         await call(hass, "fan", "set_percentage", FAN, percentage=100)
     assert hass.states.get(FAN).attributes["percentage"] == 33
+
+
+@pytest.mark.parametrize(
+    ("alarms", "filter_alarm", "alarm"),
+    [
+        (0, "off", "off"),
+        (1, "on", "off"),
+        (0b1000, "off", "on"),
+        (0b100001, "on", "on"),
+        (0x8000, "off", "on"),
+    ],
+)
+async def test_alarms(hass, unit, loaded, alarms, filter_alarm, alarm):
+    """A filter that is due and a fault are told apart."""
+    unit.registers[801] = alarms
+    await pass_time(hass, 11)
+    assert hass.states.get("binary_sensor.systemair_ventilation_filter_alarm").state == filter_alarm
+    assert hass.states.get("binary_sensor.systemair_ventilation_alarm").state == alarm
+
+
+async def test_unit_without_alarms(hass, unit, entry):
+    """Unknown is not "no alarm", and the rest works."""
+    unit.refuse_read = 801
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert hass.states.get("binary_sensor.systemair_ventilation_filter_alarm").state == "unknown"
+    assert hass.states.get("binary_sensor.systemair_ventilation_alarm").state == "unknown"
+    assert hass.states.get(FAN).state == "on"
+
+
+async def test_alarms_refused_for_a_while(hass, unit, loaded):
+    """An alarm that was on does not stay on, nor go off, without the unit saying so."""
+    alarms = [f"binary_sensor.systemair_ventilation_{name}" for name in ("filter_alarm", "alarm")]
+    unit.registers[801] = 0b1001
+    for i, (refused, state) in enumerate([(None, "on"), (801, "unknown"), (None, "on")], 1):
+        unit.refuse_read = refused
+        await pass_time(hass, 11 * i)
+        assert [hass.states.get(alarm).state for alarm in alarms] == [state, state]
+
+
+@pytest.mark.parametrize(
+    ("block", "refusal"),
+    [
+        (201, bytes([0x83, 2])),  # every unit has it
+        (801, bytes([0x83, 4])),  # the unit failed
+        (801, bytes([0x83, 11])),  # the gateway got no answer
+        (801, bytes([0x84, 2])),  # the answer to something else
+    ],
+)
+async def test_other_refusals_fail_the_poll(hass, unit, loaded, block, refusal):
+    """Only a register the unit does not have is skipped."""
+    unit.refuse_read, unit.refusal = block, refusal
+    await pass_time(hass, 11)
+    assert hass.states.get(FAN).state == "unavailable"
+
+
+async def test_filter_replaced(hass, unit, loaded):
+    """The button sets the days to 0, and only them."""
+    await call(hass, "button", "press", "button.systemair_ventilation_filter_replaced")
+    assert unit.writes == [(602, 0)]
+    state = hass.states.get("sensor.systemair_ventilation_filter_days_since_change")
+    assert state.state == "0"

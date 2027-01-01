@@ -19,6 +19,7 @@ REGISTERS = {
     501: [16, 4, 5, 0, 2, 0, 2, 0],
     601: [12, 500],
     651: [0, 0, 1, 3, 0, 0],
+    801: [0],
 }
 
 
@@ -40,6 +41,8 @@ class FakeUnit:
         self.confirm_wrongly = False
         self.read_function = 3
         self.wrong_length: int | None = None  # the first register of a block
+        self.refuse_read: int | None = None  # the first register of a block
+        self.refusal = bytes([0x83, 2])  # no such register
         self.drop_after: int | None = None  # close the connection after this many answers
         self.accepted = 0
         self.writes: list[tuple[int, int]] = []
@@ -64,6 +67,8 @@ class FakeUnit:
         value = int.from_bytes(pdu[3:5])
         if self.silent or unit != 1:
             return None
+        if pdu[0] == 3 and number == self.refuse_read:
+            return self.refusal
         if pdu[0] == 3:
             if number == self.wrong_length:
                 value += 1

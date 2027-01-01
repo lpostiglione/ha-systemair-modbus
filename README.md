@@ -19,6 +19,8 @@ Only one of them should talk to a unit.
 - Temperatures of supply, extract and outdoor air and of the overheat/frost protection
 - Output (%) and speed (rpm) of both fans, the damper position and the state of the rotor
 - The filter period, and the days since the filter was changed
+- Two alarms: **Filter alarm**, and **Alarm** for everything else the unit reports (fan, rotor, frost protection, temperature sensors, emergency thermostat and so on). Which one it is shows on the panel
+- A button **Filter replaced**, which **writes** 0 to the days since the filter was changed. There is no undo
 - Only if the unit has the part: exhaust/preheater temperature, relative humidity, heater output, cooler output
 - Model, firmware version, bootloader version and program state as diagnostic sensors, disabled by default
 - A diagnostics download on the integration's page, without the unit's address
@@ -35,7 +37,7 @@ The integration polls every 10 seconds (you can change that) over one connection
 
 | Unit | Firmware | Tried |
 |---|---|---|
-| VSR150 | 4.5.0 | Version 0.4: sensors and fan control. Version 0.5: only against a simulated unit so far |
+| VSR150 | 4.5.0 | Version 0.4: sensors and fan control. Later versions: only against a simulated unit so far |
 
 Please [open an issue](https://github.com/lpostiglione/ha-systemair-modbus/issues) with your model and firmware if it does or does not work for you.
 

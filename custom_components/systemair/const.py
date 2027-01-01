@@ -41,6 +41,10 @@ REG_RH_SENSOR_PRESENT = 655  # 0 Not used, 1 Connected and used
 REG_FILTER_PER = 601  # months
 REG_FILTER_DAYS = 602  # days
 
+# Alarms. 803 has more detail, but firmware 4.x does not have it and returns 0: no alarm.
+REG_ALARMS_ALL = 801  # one bit for each alarm
+ALARM_FILTER = 1
+
 # System parameters (501+)
 REG_SYSTEM_TYPE = 501
 REG_SYSTEM_PROG_V_HIGH = 502
