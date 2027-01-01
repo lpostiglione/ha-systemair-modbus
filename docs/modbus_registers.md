@@ -10,6 +10,7 @@ _This is the manual for firmware 5.x. Units with firmware 4.x follow the 2014 ed
 alarm" there; 801 exists in both._
 
 _Seen on a VSR150 with firmware 4.5.0: 208 is in tenths of a degree (170 at level 3), not in whole degrees as listed.
+A project for the VTR 200/B, which has the registers of firmware 5.x, found the same on a real unit.
 Levels 1, 3 and 5 set 15, 17 and 19 °C, while 209–213 read 0, 150, 160, 170 and 180._
 
 ## 7.1 Registers for Fan Control

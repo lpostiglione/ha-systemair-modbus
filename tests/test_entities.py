@@ -225,11 +225,11 @@ async def test_heating_level(hass, unit, loaded):
 
 
 async def test_heating_target(hass, unit, entry):
-    """What a VSR150 answered at level 3, and a probe's fault has nothing to do with it."""
-    unit.registers |= {207: 3, 208: 170, 219: 0b11111}
+    """Tenths of a degree, from the unit and not from the level's name. Probes do not matter."""
+    unit.registers |= {207: 3, 208: 175, 219: 0b11111}
     assert await hass.config_entries.async_setup(entry.entry_id)
     state = hass.states.get("sensor.systemair_ventilation_heating_target")
-    assert state.state == "17.0"
+    assert state.state == "17.5"
     assert hass.states.get(HEATING).state == "17 °C"
 
 
