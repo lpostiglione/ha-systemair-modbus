@@ -49,7 +49,7 @@ BLOCKS = (
     (651, 6),  # humidity sensor present
     (REG_ALARMS_ALL, 1),
 )
-# Blocks of which firmware 4.x has nothing. It would return zeros, as it does for 508.
+# Only read for the humidity sensor, whose registers firmware 4.x does not have
 SINCE_FIRMWARE_5 = (381, 651)
 # A unit that has no such register still works, without the entities' values
 OPTIONAL = (REG_ALARMS_ALL,)

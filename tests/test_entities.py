@@ -421,7 +421,7 @@ async def test_heating_levels_without_a_heater(hass, loaded):
     ("firmware", "more"), [(4, []), (5, [(381, 4), (651, 6)])], ids=["4.x", "5.x"]
 )
 async def test_requests_by_firmware(hass, unit, entry, firmware, more):
-    """Firmware 4.x is not asked for the blocks it has nothing of, and nothing is asked twice."""
+    """Firmware 4.x is not asked for the humidity sensor, and nothing is asked twice."""
     unit.registers[502] = firmware
     assert await hass.config_entries.async_setup(entry.entry_id)
     blocks = [(101, 14), (201, 20), (301, 2), (351, 2), (501, 8), (601, 2), (801, 1)]
