@@ -397,9 +397,26 @@ async def test_heating_levels_without_a_heater(hass, loaded):
     assert options == ["Off", "15 °C", "16 °C", "17 °C", "18 °C", "19 °C"]
 
 
-@pytest.mark.parametrize(("firmware", "read"), [(4, set()), (5, {381, 651})])
-async def test_registers_by_firmware(hass, unit, entry, firmware, read):
-    """Firmware 4.x is not asked for registers it does not have."""
+@pytest.mark.parametrize(
+    ("firmware", "more"), [(4, []), (5, [(381, 4), (651, 6)])], ids=["4.x", "5.x"]
+)
+async def test_requests_by_firmware(hass, unit, entry, firmware, more):
+    """Firmware 4.x is not asked for the blocks it has nothing of, and nothing is asked twice."""
     unit.registers[502] = firmware
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert unit.reads == {101, 201, 301, 351, 501, 601, 801} | read
+    blocks = [(101, 14), (201, 20), (301, 2), (351, 2), (501, 8), (601, 2), (801, 1)]
+    assert sorted(unit.reads) == sorted(blocks + more)
+
+    unit.reads.clear()
+    await pass_time(hass, 11)
+    assert sorted(unit.reads) == sorted(blocks + more)
+
+
+async def test_humidity_after_a_firmware_change(hass, unit, entry):
+    """The register is no longer read, so the last reading must not stay."""
+    unit.registers |= {502: 5, 381: 47, 383: 1, 655: 1}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert hass.states.get("sensor.systemair_ventilation_relative_humidity").state == "47"
+    unit.registers[502] = 4
+    await pass_time(hass, 11)
+    assert hass.states.get("sensor.systemair_ventilation_relative_humidity").state == "unknown"

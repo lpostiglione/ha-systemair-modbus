@@ -38,7 +38,7 @@ async def async_setup_entry(
 
 
 class SystemairHeatRecovery(SystemairEntity, BinarySensorEntity):
-    """On while the rotor turns and takes the heat of the extract air to the supply air."""
+    """On while the unit drives the rotor, to recover heat or for a moment to clean it."""
 
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 

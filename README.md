@@ -17,7 +17,7 @@ Only one of them should talk to a unit.
 - A fan with three speeds: 33 % is low, 66 % normal and 100 % high. Setting it **writes** the fan level to the unit. In auto, where the unit picks the speed itself, the fan is on without a percentage
 - A select **Heating level**, which **writes** the temperature level to the unit. 15 to 19 °C, or 12 to 22 °C on a unit with a heater. A level that only the panel can set shows as unknown
 - Temperatures of supply, extract and outdoor air and of the overheat/frost protection
-- **Heat recovery:** running while the rotor turns (not on VTC units, which have none)
+- **Heat recovery:** running while the unit drives the rotor, for a moment also to clean it (not on VTC units, which have none). A rotor that is stuck is an alarm
 - Output (%) and speed (rpm) of both fans, the damper position and the state of the rotor
 - The filter period, and the days since the filter was changed
 - Two alarms: **Filter alarm**, and **Alarm** for everything else the unit reports (fan, rotor, frost protection, temperature sensors, emergency thermostat and so on). The sensor **Active alarms** names them

@@ -103,7 +103,7 @@ SENSORS = (
         PERCENTAGE,
         SensorDeviceClass.HUMIDITY,
         exists=lambda data: data.get(REG_RH_SENSOR_PRESENT) == 1,  # not read on 4.x
-        valid=lambda data: data[REG_RH_SENSOR_DATA_VALID] == 1,
+        valid=lambda data: data.get(REG_RH_SENSOR_DATA_VALID) == 1,
     ),
     # The analog output drives a water heater only
     SensorDesc(

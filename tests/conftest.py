@@ -46,7 +46,7 @@ class FakeUnit:
         self.drop_after: int | None = None  # close the connection after this many answers
         self.accepted = 0
         self.writes: list[tuple[int, int]] = []
-        self.reads: set[int] = set()  # the first registers of the blocks
+        self.reads: list[tuple[int, int]] = []  # first register and count
         self.open: list[asyncio.StreamWriter] = []
         self.port: int | None = None
         self._server: asyncio.Server | None = None
@@ -71,7 +71,7 @@ class FakeUnit:
         if pdu[0] == 3 and number == self.refuse_read:
             return self.refusal
         if pdu[0] == 3:
-            self.reads.add(number)
+            self.reads.append((number, value))
             if number == self.wrong_length:
                 value += 1
             values = [self.registers.get(number + i, 0) for i in range(value)]
