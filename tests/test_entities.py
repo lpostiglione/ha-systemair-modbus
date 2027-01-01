@@ -29,7 +29,9 @@ async def test_ids_and_states(hass, loaded):
     assert states == {
         f"binary_sensor.{name}_filter_alarm": ("filter_alarm", "off"),
         f"binary_sensor.{name}_alarm": ("alarm", "off"),
+        f"binary_sensor.{name}_heat_recovery": ("heat_recovery", "off"),
         f"button.{name}_filter_replaced": ("filter_replaced", "unknown"),
+        f"sensor.{name}_active_alarms": ("active_alarms", "None"),
         f"fan.{name}_fan": ("fan", "on"),
         f"select.{name}_heating_level": ("heating_level", "Off"),
         f"sensor.{name}_heating_target": ("208", "0.0"),
@@ -92,7 +94,18 @@ async def test_diagnostic_sensors(hass, unit, entry):
 
 async def test_optional_sensors(hass, unit, entry):
     """Sensors for a preheater, water heater, cooler and humidity sensor, if the unit has them."""
-    unit.registers |= {201: 1, 202: 1, 204: 11, 205: 12, 216: 85, 220: 1, 381: 47, 383: 1, 655: 1}
+    unit.registers |= {
+        502: 5,
+        201: 1,
+        202: 1,
+        204: 11,
+        205: 12,
+        216: 85,
+        220: 1,
+        381: 47,
+        383: 1,
+        655: 1,
+    }
     assert await hass.config_entries.async_setup(entry.entry_id)
     name = "sensor.systemair_ventilation"
     assert hass.states.get(f"{name}_cooler_output").state == "11"
@@ -244,7 +257,7 @@ async def test_faulty_probe(hass, unit, loaded):
 
 async def test_humidity_not_valid_yet(hass, unit, entry):
     """A humidity sensor that is not ready at the start needs no reload."""
-    unit.registers |= {381: 47, 383: 0, 655: 1}
+    unit.registers |= {502: 5, 381: 47, 383: 0, 655: 1}
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert hass.states.get("sensor.systemair_ventilation_relative_humidity").state == "unknown"
     unit.registers[383] = 1
@@ -285,6 +298,7 @@ async def test_unit_without_alarms(hass, unit, entry):
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert hass.states.get("binary_sensor.systemair_ventilation_filter_alarm").state == "unknown"
     assert hass.states.get("binary_sensor.systemair_ventilation_alarm").state == "unknown"
+    assert hass.states.get("sensor.systemair_ventilation_active_alarms").state == "unknown"
     assert hass.states.get(FAN).state == "on"
 
 
@@ -320,3 +334,72 @@ async def test_filter_replaced(hass, unit, loaded):
     assert unit.writes == [(602, 0)]
     state = hass.states.get("sensor.systemair_ventilation_filter_days_since_change")
     assert state.state == "0"
+
+
+@pytest.mark.parametrize(
+    ("alarms", "probes", "names"),
+    [
+        (0, 0, "None"),
+        (1, 0, "Filter"),
+        (0b11010, 0, "Fan, Rotor, Frost protection"),
+        (1 << 6, 0, "Temperature sensor"),
+        (1 << 6, 0b10001, "Temperature sensor (supply, outdoor)"),
+        (1, 0b1, "Filter"),  # a fault without its alarm
+        (1 << 15, 0, "Unknown (15)"),
+    ],
+)
+async def test_active_alarms(hass, unit, loaded, alarms, probes, names):
+    """Each alarm has a name, one the manual does not know too."""
+    unit.registers |= {801: alarms, 219: probes}
+    await pass_time(hass, 11)
+    assert hass.states.get("sensor.systemair_ventilation_active_alarms").state == names
+
+
+async def test_all_alarms_fit_in_a_state(hass, unit, loaded):
+    """Home Assistant refuses more than 255 characters."""
+    unit.registers |= {801: 0xFFFF, 219: 0b11111}
+    await pass_time(hass, 11)
+    state = hass.states.get("sensor.systemair_ventilation_active_alarms").state
+    assert state.startswith("Filter, Fan, ")
+    assert len(state) == 255
+
+
+async def test_heat_recovery(hass, unit, loaded):
+    """On while the rotor is driven."""
+    unit.registers[352] = 1
+    await pass_time(hass, 11)
+    assert hass.states.get("binary_sensor.systemair_ventilation_heat_recovery").state == "on"
+
+
+async def test_no_rotor(hass, unit, entry):
+    """A VTC has a plate heat exchanger."""
+    unit.registers[501] = 20
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert hass.states.get("binary_sensor.systemair_ventilation_heat_recovery") is None
+
+
+@pytest.mark.parametrize("heater", [1, 2, 3])
+async def test_heating_levels_with_a_heater(hass, unit, entry, heater):
+    """A unit with a heater has other temperatures for its levels, and more of them."""
+    unit.registers |= {201: heater, 207: 1}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    state = hass.states.get(HEATING)
+    assert state.state == "12 °C"
+    assert state.attributes["options"] == ["Off", *(f"{t} °C" for t in range(12, 23))]
+    await call(hass, "select", "select_option", HEATING, option="22 °C")
+    await call(hass, "select", "select_option", HEATING, option="17 °C")
+    assert unit.writes == [(207, 11), (207, 6)]
+
+
+async def test_heating_levels_without_a_heater(hass, loaded):
+    """The texts automations use since version 0.4."""
+    options = hass.states.get(HEATING).attributes["options"]
+    assert options == ["Off", "15 °C", "16 °C", "17 °C", "18 °C", "19 °C"]
+
+
+@pytest.mark.parametrize(("firmware", "read"), [(4, set()), (5, {381, 651})])
+async def test_registers_by_firmware(hass, unit, entry, firmware, read):
+    """Firmware 4.x is not asked for registers it does not have."""
+    unit.registers[502] = firmware
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert unit.reads == {101, 201, 301, 351, 501, 601, 801} | read

@@ -24,6 +24,7 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     REG_ALARMS_ALL,
+    REG_SYSTEM_PROG_V_HIGH,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,16 +39,18 @@ WRITE_REGISTER = 6
 
 # What one poll reads: first register, numbered from 1 as in the manual, and count
 BLOCKS = (
+    (501, 8),  # model and versions, which decide what else there is
     (101, 14),  # fan level, outputs, speeds, manual stop allowed
     (201, 20),  # heater, cooler, heating level, temperatures
     (301, 2),  # damper
-    (351, 1),  # rotor
+    (351, 2),  # rotor
     (381, 4),  # humidity sensor
-    (501, 8),  # model and versions
     (601, 2),  # filter
     (651, 6),  # humidity sensor present
     (REG_ALARMS_ALL, 1),
 )
+# Firmware 4.x does not have these and would return zeros
+SINCE_FIRMWARE_5 = (381, 651)
 # A unit that has no such register still works, without the entities' values
 OPTIONAL = (REG_ALARMS_ALL,)
 
@@ -67,6 +70,8 @@ async def async_read_unit(client: AsyncModbusTcpClient, unit: int) -> dict[int, 
     """Read all registers the integration uses, or raise a ModbusException."""
     data: dict[int, int] = {}
     for first, count in BLOCKS:
+        if first in SINCE_FIRMWARE_5 and data[REG_SYSTEM_PROG_V_HIGH] < 5:
+            continue
         response = await client.read_holding_registers(
             address=first - 1, count=count, device_id=unit
         )

@@ -15,11 +15,12 @@ Only one of them should talk to a unit.
 ## What you get
 
 - A fan with three speeds: 33 % is low, 66 % normal and 100 % high. Setting it **writes** the fan level to the unit. In auto, where the unit picks the speed itself, the fan is on without a percentage
-- A select **Heating level**, which **writes** the temperature level to the unit. A level that only the panel can set (6 and up) shows as unknown
+- A select **Heating level**, which **writes** the temperature level to the unit. 15 to 19 °C, or 12 to 22 °C on a unit with a heater. A level that only the panel can set shows as unknown
 - Temperatures of supply, extract and outdoor air and of the overheat/frost protection
+- **Heat recovery:** running while the rotor turns (not on VTC units, which have none)
 - Output (%) and speed (rpm) of both fans, the damper position and the state of the rotor
 - The filter period, and the days since the filter was changed
-- Two alarms: **Filter alarm**, and **Alarm** for everything else the unit reports (fan, rotor, frost protection, temperature sensors, emergency thermostat and so on). Which one it is shows on the panel
+- Two alarms: **Filter alarm**, and **Alarm** for everything else the unit reports (fan, rotor, frost protection, temperature sensors, emergency thermostat and so on). The sensor **Active alarms** names them
 - A button **Filter replaced**, which **writes** 0 to the days since the filter was changed. There is no undo
 - Only if the unit has the part: exhaust/preheater temperature, relative humidity, heater output, cooler output
 - Model, firmware version, bootloader version and program state as diagnostic sensors, disabled by default
@@ -29,7 +30,7 @@ Good to know:
 
 - **Turning off:** if the unit does not allow a manual stop, turning the fan off sets it to low.
 - **Power cut:** the unit keeps the fan and heating level only when they are stored in its permanent memory. This integration does not do that, because automations would wear the memory out. After a power cut the unit returns to the levels stored last.
-- **Heating level names:** the temperatures in the names are fixed. A unit can use others for its levels; **Heating target** shows the unit's own set point.
+- **Heating level names:** the temperatures in the names are fixed. They were compared with a VSR150 without a heater; those for units with one come from tests of another project. **Heating target** shows the unit's own set point.
 
 The integration polls every 10 seconds (you can change that) over one connection, which it keeps open. When the unit does not answer, the entities go unavailable and come back by themselves.
 
