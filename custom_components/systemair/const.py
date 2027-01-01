@@ -30,6 +30,8 @@ REG_HC_PREHEATER_TYPE = 220  # 0: No preheater, 1: Electrical preheater
 
 # Rotor / Damper
 REG_ROTOR_STATE = 351  # 0..11
+REG_ROTOR_RELAY_ACTIVE = 352  # 1 while the rotor is driven
+TYPES_WITHOUT_ROTOR = (4, 5, 20, 21)  # the VTC models
 REG_DAMPER_PWM = 301  # 0..100 % (0-10V)
 
 # RH sensor
@@ -44,6 +46,21 @@ REG_FILTER_DAYS = 602  # days
 # Alarms. 803 has more detail, but firmware 4.x does not have it and returns 0: no alarm.
 REG_ALARMS_ALL = 801  # one bit for each alarm
 ALARM_FILTER = 1
+ALARM_PROBES = 1 << 6  # which of them is in REG_HC_TEMP_STATE
+ALARM_NAMES = {
+    0: "Filter",
+    1: "Fan",
+    3: "Rotor",
+    4: "Frost protection",
+    5: "Power board",
+    6: "Temperature sensor",
+    7: "Emergency thermostat",
+    8: "Damper",
+    9: "Low supply temperature",
+    10: "Defrosting",
+    11: "Humidity sensor",
+}
+PROBE_NAMES = ("supply", "extract", "exhaust/preheater", "overheat/frost", "outdoor")
 
 # System parameters (501+)
 REG_SYSTEM_TYPE = 501

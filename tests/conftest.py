@@ -15,7 +15,7 @@ ENTRY_ID = "01JTESTENTRY0000000000TEST"
 REGISTERS = {
     101: [1, 21, 22, 35, 38, 44, 46, 1, 42, 42, 4380, 4020, 1, 1],
     201: [0, 0, 0, 0, 0, 70, 0, 0, 0, 150, 160, 170, 180, 190, 225, 0xFE6C, 188, 130, 0, 0],
-    351: [4],
+    351: [4, 0],
     501: [16, 4, 5, 0, 2, 0, 2, 0],
     601: [12, 500],
     651: [0, 0, 1, 3, 0, 0],
@@ -46,6 +46,7 @@ class FakeUnit:
         self.drop_after: int | None = None  # close the connection after this many answers
         self.accepted = 0
         self.writes: list[tuple[int, int]] = []
+        self.reads: list[tuple[int, int]] = []  # first register and count
         self.open: list[asyncio.StreamWriter] = []
         self.port: int | None = None
         self._server: asyncio.Server | None = None
@@ -70,6 +71,7 @@ class FakeUnit:
         if pdu[0] == 3 and number == self.refuse_read:
             return self.refusal
         if pdu[0] == 3:
+            self.reads.append((number, value))
             if number == self.wrong_length:
                 value += 1
             values = [self.registers.get(number + i, 0) for i in range(value)]

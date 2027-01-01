@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import (
+    MAX_LENGTH_STATE_STATE,
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
@@ -16,6 +17,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    ALARM_NAMES,
+    ALARM_PROBES,
+    PROBE_NAMES,
+    REG_ALARMS_ALL,
     REG_DAMPER_PWM,
     REG_FAN_EF_PWM,
     REG_FAN_EF_RPM,
@@ -97,8 +102,8 @@ SENSORS = (
         REG_RH_SENSOR_VALUE,
         PERCENTAGE,
         SensorDeviceClass.HUMIDITY,
-        exists=lambda data: data[REG_RH_SENSOR_PRESENT] == 1,
-        valid=lambda data: data[REG_RH_SENSOR_DATA_VALID] == 1,
+        exists=lambda data: data.get(REG_RH_SENSOR_PRESENT) == 1,  # not read on 4.x
+        valid=lambda data: data.get(REG_RH_SENSOR_DATA_VALID) == 1,
     ),
     # The analog output drives a water heater only
     SensorDesc(
@@ -163,6 +168,7 @@ async def async_setup_entry(
                 if desc.exists(coordinator.data)
             ),
             SystemairRotorState(coordinator),
+            SystemairActiveAlarms(coordinator),
             *(SystemairDiagnosticSensor(coordinator, desc) for desc in DIAGNOSTICS),
         ]
     )
@@ -208,6 +214,35 @@ class SystemairRotorState(SystemairEntity, SensorEntity):
     def native_value(self) -> str:
         """Return the state."""
         return ROTOR_STATE_MAP.get(self.coordinator.data[REG_ROTOR_STATE], "Unknown")
+
+
+class SystemairActiveAlarms(SystemairEntity, SensorEntity):
+    """The names of the alarms the unit reports."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SystemairCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "Active alarms", "active_alarms")
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the names, or None if the unit does not tell."""
+        data = self.coordinator.data
+        if (alarms := data.get(REG_ALARMS_ALL)) is None:
+            return None
+        names = []
+        for bit in range(16):
+            if not alarms >> bit & 1:
+                continue
+            name = ALARM_NAMES.get(bit, f"Unknown ({bit})")
+            faults = data[REG_HC_TEMP_STATE]
+            probes = [probe for i, probe in enumerate(PROBE_NAMES) if faults >> i & 1]
+            if 1 << bit == ALARM_PROBES and probes:
+                name += f" ({', '.join(probes)})"
+            names.append(name)
+        # With almost every alarm on, cut: a longer state would be refused and show as unknown
+        return ", ".join(names)[:MAX_LENGTH_STATE_STATE] or "None"
 
 
 class SystemairDiagnosticSensor(SystemairEntity, SensorEntity):

@@ -7,7 +7,6 @@ from typing import Any
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.percentage import percentage_to_ranged_value, ranged_value_to_percentage
 from homeassistant.util.scaling import int_states_in_range
@@ -56,12 +55,6 @@ class SystemairFan(SystemairEntity, FanEntity):
         if self._level > SPEED_RANGE[1]:
             return None
         return ranged_value_to_percentage(SPEED_RANGE, self._level)
-
-    async def _async_ask_unit(self) -> None:
-        """Poll before a command that depends on the state: the panel can have changed it."""
-        await self.coordinator.async_refresh()
-        if not self.coordinator.last_update_success:
-            raise HomeAssistantError("The ventilation unit does not answer")
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set the speed, rounded up to the next of the three levels."""
