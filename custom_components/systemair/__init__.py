@@ -7,7 +7,13 @@ from homeassistant.core import Event, HomeAssistant
 
 from .coordinator import SystemairConfigEntry, SystemairCoordinator
 
-PLATFORMS: list[Platform] = [Platform.FAN, Platform.SENSOR, Platform.SELECT]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.FAN,
+    Platform.SELECT,
+    Platform.SENSOR,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) -> bool:

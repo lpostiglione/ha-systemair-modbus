@@ -23,6 +23,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    REG_ALARMS_ALL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,7 +44,10 @@ BLOCKS = (
     (501, 8),  # model and versions
     (601, 2),  # filter
     (651, 6),  # humidity sensor present
+    (REG_ALARMS_ALL, 1),
 )
+# A unit that refuses one of these still works, without the entities' values
+OPTIONAL = (REG_ALARMS_ALL,)
 
 type SystemairConfigEntry = ConfigEntry[SystemairCoordinator]
 
@@ -64,6 +68,8 @@ async def async_read_unit(client: AsyncModbusTcpClient, unit: int) -> dict[int, 
         response = await client.read_holding_registers(
             address=first - 1, count=count, device_id=unit
         )
+        if response.isError() and first in OPTIONAL:
+            continue
         # A refusal has another function code
         if response.function_code != READ_HOLDING_REGISTERS or len(response.registers) != count:
             raise ModbusIOException(f"No registers from {first} on: {response}")
