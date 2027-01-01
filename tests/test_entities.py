@@ -391,6 +391,26 @@ async def test_heating_levels_with_a_heater(hass, unit, entry, heater):
     assert unit.writes == [(207, 11), (207, 6)]
 
 
+@pytest.mark.parametrize(("before", "now", "level"), [(0, 2, 6), (2, 0, 3)])
+async def test_heater_changed_since_the_last_poll(hass, unit, entry, before, now, level):
+    """17 °C is another level with a heater than without."""
+    unit.registers[201] = before
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    unit.registers[201] = now
+    await call(hass, "select", "select_option", HEATING, option="17 °C")
+    assert unit.writes == [(207, level)]
+
+
+async def test_heating_level_gone_since_the_last_poll(hass, unit, entry):
+    """Nothing is written for a temperature the unit no longer has."""
+    unit.registers[201] = 2
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    unit.registers[201] = 0
+    with pytest.raises(HomeAssistantError, match="no heating level 22 °C"):
+        await call(hass, "select", "select_option", HEATING, option="22 °C")
+    assert unit.writes == []
+
+
 async def test_heating_levels_without_a_heater(hass, loaded):
     """The texts automations use since version 0.4."""
     options = hass.states.get(HEATING).attributes["options"]

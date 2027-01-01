@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import REG_HC_HEATER_TYPE, REG_HC_TEMP_LVL
@@ -48,5 +49,8 @@ class SystemairHeatingLevel(SystemairEntity, SelectEntity):
         return self.options[level] if level < len(self.options) else None
 
     async def async_select_option(self, option: str) -> None:
-        """Set the level."""
+        """Set the level. Ask the unit first, as its heater decides which level that is."""
+        await self._async_ask_unit()
+        if option not in self.options:
+            raise HomeAssistantError(f"The ventilation unit has no heating level {option} any more")
         await self.coordinator.async_write_register(REG_HC_TEMP_LVL, self.options.index(option))

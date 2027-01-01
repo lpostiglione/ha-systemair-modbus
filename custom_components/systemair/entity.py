@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -38,3 +39,9 @@ class SystemairEntity(CoordinatorEntity[SystemairCoordinator]):
             model=SYSTEM_TYPE_MAP.get(coordinator.data[REG_SYSTEM_TYPE], "Unknown"),
             sw_version=version(coordinator.data, REG_SYSTEM_PROG_V_HIGH),
         )
+
+    async def _async_ask_unit(self) -> None:
+        """Poll before a command that depends on the state: the panel can have changed it."""
+        await self.coordinator.async_refresh()
+        if not self.coordinator.last_update_success:
+            raise HomeAssistantError("The ventilation unit does not answer")
