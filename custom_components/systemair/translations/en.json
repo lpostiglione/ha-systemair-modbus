@@ -1,0 +1,56 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This unit is already set up.",
+      "reconfigure_successful": "The unit is now used at the address you entered."
+    },
+    "error": {
+      "busy": "The integration is busy with the unit. Try again in a moment. If that does not help, restart Home Assistant.",
+      "cannot_connect": "Nothing answers at this address and port. Check both, and that Home Assistant can reach the unit's network.",
+      "no_answer": "Something answers at this address, but not a Systemair unit with this unit ID. If another program is connected to the unit, close it first."
+    },
+    "step": {
+      "reconfigure": {
+        "title": "Change the address",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Unit ID"
+        },
+        "data_description": {
+          "host": "IP address or host name of the unit's Modbus TCP interface or gateway. Give it a fixed address in your router.",
+          "port": "Modbus TCP port, usually 502.",
+          "unit_id": "Modbus address of the unit, usually 1."
+        }
+      },
+      "user": {
+        "title": "Connect to your Systemair",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Unit ID",
+          "scan_interval": "Scan interval (s)"
+        },
+        "data_description": {
+          "host": "IP address or host name of the unit's Modbus TCP interface or gateway. Give it a fixed address in your router.",
+          "port": "Modbus TCP port, usually 502.",
+          "unit_id": "Modbus address of the unit, usually 1.",
+          "scan_interval": "How often the unit is read, in seconds. 5 at the least."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Systemair options",
+        "data": {
+          "scan_interval": "Scan interval (s)"
+        },
+        "data_description": {
+          "scan_interval": "How often the unit is read, in seconds. 5 at the least."
+        }
+      }
+    }
+  }
+}

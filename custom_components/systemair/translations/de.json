@@ -1,0 +1,56 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Dieses Gerät ist bereits eingerichtet.",
+      "reconfigure_successful": "Das Gerät wird jetzt unter der eingegebenen Adresse verwendet."
+    },
+    "error": {
+      "busy": "Die Integration ist mit dem Gerät beschäftigt. Gleich noch einmal versuchen. Wenn das nicht hilft, Home Assistant neu starten.",
+      "cannot_connect": "Unter dieser Adresse und diesem Port antwortet nichts. Beides prüfen, und ob Home Assistant das Netzwerk des Geräts erreicht.",
+      "no_answer": "Unter dieser Adresse antwortet etwas, aber kein Systemair-Gerät mit dieser Geräte-ID. Falls ein anderes Programm mit dem Gerät verbunden ist, dieses zuerst beenden."
+    },
+    "step": {
+      "reconfigure": {
+        "title": "Adresse ändern",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Geräte-ID"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname der Modbus-TCP-Schnittstelle oder des Gateways. Im Router eine feste Adresse vergeben.",
+          "port": "Modbus-TCP-Port, meist 502.",
+          "unit_id": "Modbus-Adresse des Geräts, meist 1."
+        }
+      },
+      "user": {
+        "title": "Mit dem Systemair-Gerät verbinden",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Geräte-ID",
+          "scan_interval": "Abfrageintervall (s)"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname der Modbus-TCP-Schnittstelle oder des Gateways. Im Router eine feste Adresse vergeben.",
+          "port": "Modbus-TCP-Port, meist 502.",
+          "unit_id": "Modbus-Adresse des Geräts, meist 1.",
+          "scan_interval": "Wie oft das Gerät gelesen wird, in Sekunden. Mindestens 5."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Systemair-Optionen",
+        "data": {
+          "scan_interval": "Abfrageintervall (s)"
+        },
+        "data_description": {
+          "scan_interval": "Wie oft das Gerät gelesen wird, in Sekunden. Mindestens 5."
+        }
+      }
+    }
+  }
+}

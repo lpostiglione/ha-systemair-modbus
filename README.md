@@ -1,67 +1,94 @@
-# Systemair Home Assistant Integration
+# Systemair Modbus for Home Assistant
 
-The Systemair integration is used to integrate Home Assistant with ventilation units from [Systemair](https://www.systemair.com). Systemair designs and manufactures residential and commercial ventilation products, including heat recovery units like the VSR series. This integration focuses on local Modbus communication with a Systemair unit to monitor and control key parameters such as temperatures, fans, and rotor state.
+A custom integration for **Systemair residential ventilation units** with the PCU-EC control board (VSR, VTR, VTC and VR series, the ones with a CD3 or CD4 panel). It reads and controls the unit over Modbus TCP, on your own network.
 
-Features at a glance:
-- Read supply, extract, outdoor, and protection temperatures
-- Monitor fan RPM and filter status
-- Expose rotor state in a user-friendly format
-- Provide diagnostic information (disabled by default)
+This is a community project and is not affiliated with Systemair.
 
-For technical details about the unit’s Modbus registers used by this integration, see docs/modbus_registers.md.
+## Which Systemair integration to use
 
-Note: This is a community integration and is not affiliated with or endorsed by Systemair.
+- **This one** is for the older units with the register map in [docs/modbus_registers.md](docs/modbus_registers.md), over Modbus TCP.
+- [Howard0000/home-assistant-systemair-modbus](https://github.com/Howard0000/home-assistant-systemair-modbus) has the same name. It supports the newer SAVE units too, also over Modbus RTU and SAVE Connect.
+- [sirkro/hass-systemair-hvac](https://github.com/sirkro/hass-systemair-hvac) works through Systemair's cloud. It uses the same domain (`systemair`) as this one, so the two cannot be installed side by side.
 
-## Prerequisites
+Only one of them should talk to a unit.
 
-- Home Assistant 2025.9.0 or newer (tested up to 2026.7).
-- A compatible Systemair ventilation unit (e.g., VSR/VTR/VTC series) with a Modbus interface available on your network.
-- IP address/hostname of the Modbus TCP interface, TCP port (default 502), and Modbus unit ID (default 1).
-- Network connectivity between Home Assistant and the Systemair device.
+## What you get
 
-## Installation
+- A fan with three speeds: 33 % is low, 66 % normal and 100 % high. Setting it **writes** the fan level to the unit. In auto, where the unit picks the speed itself, the fan is on without a percentage
+- A select **Heating level**, which **writes** the temperature level to the unit. A level that only the panel can set (6 and up) shows as unknown
+- Temperatures of supply, extract and outdoor air and of the overheat/frost protection
+- Output (%) and speed (rpm) of both fans, the damper position and the state of the rotor
+- The filter period, and the days since the filter was changed
+- Only if the unit has the part: exhaust/preheater temperature, relative humidity, heater output, cooler output
+- Model, firmware version, bootloader version and program state as diagnostic sensors, disabled by default
+- A diagnostics download on the integration's page, without the unit's address
 
-Using HACS (recommended):
-- In Home Assistant, go to HACS > Integrations.
-- Click the three dots (⋮) in the top-right and select "Custom repositories".
-- Add this repository URL as type "Integration".
-- Search for "Systemair" in HACS > Integrations and install it.
-- Restart Home Assistant when prompted.
+Good to know:
 
-Manual installation:
-- Download the latest release ZIP of this repository.
-- Extract it and copy the folder named "systemair" into your Home Assistant config directory under `custom_components/systemair`.
-  - Final path should be `<config>/custom_components/systemair/` containing `__init__.py`, `manifest.json`, etc.
-- Restart Home Assistant.
+- **Turning off:** if the unit does not allow a manual stop, turning the fan off sets it to low.
+- **Power cut:** the unit keeps the fan and heating level only when they are stored in its permanent memory. This integration does not do that, because automations would wear the memory out. After a power cut the unit returns to the levels stored last.
+- **Heating level names:** the temperatures in the names are fixed. A unit can use others for its levels; **Heating target** shows the unit's own set point.
 
-## Configuration
+The integration polls every 10 seconds (you can change that) over one connection, which it keeps open. When the unit does not answer, the entities go unavailable and come back by themselves.
 
-- In Home Assistant, go to Settings > Devices & Services.
-- Click "Add Integration" and search for "Systemair".
-- Enter the required connection details when prompted:
-  - Host (IP or hostname)
-  - Port (optional, default 502)
-  - Unit ID (optional, default 1)
-  - Scan interval in seconds (optional, default 10)
-- Submit to create the integration entry.
-- You can later adjust the scan interval from the integration's Options.
+## Tested hardware
 
-For technical details about the unit’s Modbus registers used by this integration, see docs/modbus_registers.md.
+| Unit | Firmware | Tried |
+|---|---|---|
+| VSR150 | 4.5.0 | Version 0.4: sensors and fan control. Version 0.5: only against a simulated unit so far |
 
-## Removing the integration
+Please [open an issue](https://github.com/lpostiglione/ha-systemair-modbus/issues) with your model and firmware if it does or does not work for you.
 
-This integration follows standard integration removal. No extra steps are required.
+<!-- ha-marketplace:exclude-start -->
+## Install
 
-{% include integrations/remove_device_service.md %}
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lpostiglione&repository=ha-systemair-modbus&category=integration)
+
+Needs Home Assistant 2026.12 or newer.
+
+1. Open the Marketplace, choose **Custom repositories** and add `https://github.com/lpostiglione/ha-systemair-modbus` as an **Integration**.
+2. Download it and restart Home Assistant.
+
+To install by hand, copy `custom_components/systemair` into your `config/custom_components` folder and restart.
+<!-- ha-marketplace:exclude-end -->
+
+## Set up
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=systemair)
+
+Go to **Settings > Devices & services > Add integration** and pick **Systemair Modbus**.
+
+- **Host:** IP address or host name of the unit's Modbus TCP interface or gateway. Give it a fixed address in your router.
+- **Port:** usually 502.
+- **Unit ID:** the Modbus address of the unit, usually 1. 0 is not one: any unit may answer to it.
+- **Scan interval:** how often the unit is read, 5 to 3600 seconds. You can change it later under **Configure**.
+
+**New address:** choose **Reconfigure** in the menu of the integration's entry. The entities keep their IDs, names and history.
+
+To remove the integration, delete its entry there.
+
+## When the unit is unavailable
+
+- The integration tries again by itself: with every poll while it runs, and after a failed start at growing intervals of up to 10 minutes.
+- The unit seems to serve one Modbus connection at a time. Close other programs that are connected to it.
+- The diagnostics download (in the menu of the entry) names the last error and the time of the last good poll. Please attach it to an issue.
+
+## Coming from version 0.4
+
+Entities, their IDs and their history stay. What changes:
+
+- Entities go unavailable while the unit does not answer. Before, they kept showing old values. An automation that triggers on any change of state can now see `unavailable`.
+- A change the unit refuses raises an error, which stops an automation at that step. Before, it was ignored.
+- Temperatures below 0 °C are right. Before, −2 °C showed as 6551.6 °C.
+- Temperatures, fan speeds and outputs have long-term statistics.
 
 ## Development
 
-Tests use pytest with the Home Assistant test harness:
+```sh
+pip install pytest-homeassistant
+pip install "$(jq -r '.requirements[]' custom_components/systemair/manifest.json)" \
+  -c "$(python -c 'import homeassistant; print(homeassistant.__path__[0])')/package_constraints.txt"
+pytest
+```
 
-1. Create a virtual environment (Python 3.14.2+ is required by Home Assistant 2026.3+).
-2. Install the test stack: `pip install pytest-homeassistant-custom-component pymodbus`
-3. Run the suite with `.venv/bin/pytest tests/`
-
-Note: run pytest via its console script, not `python -m pytest` — the latter puts the
-repository root on `sys.path`, where this integration's `select.py` shadows the standard
-library `select` module.
+The constraints file picks the pymodbus version that Home Assistant itself uses. Test with that one: versions differ in how they reconnect.

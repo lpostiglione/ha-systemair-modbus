@@ -1,5 +1,8 @@
 *.pdf
 .DS_Store
+.idea
+.vscode
+.coverage
 /docs/rules
 __pycache__
 /.junie

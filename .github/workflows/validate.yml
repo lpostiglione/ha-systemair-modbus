@@ -1,0 +1,51 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  hassfest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Home Assistant pins pymodbus for its own Modbus integration, so that is the version
+        # most setups run. The newest one shows early what the next pin will bring.
+        pymodbus: [pinned, newest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      # Home Assistant's own test package: the newest one tests against the newest Home Assistant
+      - run: pip install pytest-homeassistant
+      - if: matrix.pymodbus == 'pinned'
+        run: |
+          pip install "$(jq -r '.requirements[]' custom_components/systemair/manifest.json)" \
+            -c "$(python -c 'import homeassistant; print(homeassistant.__path__[0])')/package_constraints.txt"
+      - if: matrix.pymodbus == 'newest'
+        run: pip install --upgrade "$(jq -r '.requirements[]' custom_components/systemair/manifest.json)"
+      - run: pytest
