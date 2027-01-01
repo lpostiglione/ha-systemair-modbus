@@ -254,7 +254,13 @@ async def test_failed_command_raises(hass, unit, loaded, fault):
 
 @pytest.mark.parametrize(
     ("alarms", "filter_alarm", "alarm"),
-    [(0, "off", "off"), (1, "on", "off"), (0b1000, "off", "on"), (0b100001, "on", "on")],
+    [
+        (0, "off", "off"),
+        (1, "on", "off"),
+        (0b1000, "off", "on"),
+        (0b100001, "on", "on"),
+        (0x8000, "off", "on"),
+    ],
 )
 async def test_alarms(hass, unit, loaded, alarms, filter_alarm, alarm):
     """A filter that is due and a fault are told apart."""
