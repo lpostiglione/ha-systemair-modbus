@@ -60,7 +60,7 @@ Go to **Settings > Devices & services > Add integration** and pick **Systemair M
 
 - **Host:** IP address or host name of the unit's Modbus TCP interface or gateway. Give it a fixed address in your router.
 - **Port:** usually 502.
-- **Unit ID:** the Modbus address of the unit, usually 1.
+- **Unit ID:** the Modbus address of the unit, usually 1. 0 is not one: any unit may answer to it.
 - **Scan interval:** how often the unit is read, 5 to 3600 seconds. You can change it later under **Configure**.
 
 **New address:** choose **Reconfigure** in the menu of the integration's entry. The entities keep their IDs, names and history.

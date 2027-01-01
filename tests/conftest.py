@@ -38,6 +38,7 @@ class FakeUnit:
         self.silent = False
         self.refuse_writes = False
         self.confirm_wrongly = False
+        self.read_function = 3
         self.wrong_length: int | None = None  # the first register of a block
         self.drop_after: int | None = None  # close the connection after this many answers
         self.accepted = 0
@@ -67,7 +68,7 @@ class FakeUnit:
             if number == self.wrong_length:
                 value += 1
             values = [self.registers.get(number + i, 0) for i in range(value)]
-            return bytes([3, 2 * value]) + b"".join(v.to_bytes(2) for v in values)
+            return bytes([self.read_function, 2 * value]) + b"".join(v.to_bytes(2) for v in values)
         if self.refuse_writes:
             return bytes([pdu[0] | 0x80, 4])
         if self.confirm_wrongly:

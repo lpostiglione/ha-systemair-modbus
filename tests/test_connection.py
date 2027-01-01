@@ -123,9 +123,10 @@ async def test_cancelled_poll_does_not_connect_again(hass, unit, loaded):
     await settle(unit, 0)
 
 
-async def test_answer_of_wrong_length(hass, unit, loaded):
+@pytest.mark.parametrize(("fault", "value"), [("wrong_length", 201), ("read_function", 4)])
+async def test_answer_to_something_else(hass, unit, loaded, fault, value):
     """An answer that does not fit the request counts as a bad connection."""
-    unit.wrong_length = 201
+    setattr(unit, fault, value)
     await pass_time(hass, 11)
     assert hass.states.get(SUPPLY).state == "unavailable"
     await settle(unit, 0)

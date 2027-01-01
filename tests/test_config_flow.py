@@ -7,12 +7,30 @@ from unittest.mock import patch
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.json import JSONEncoder
+from pymodbus.client import AsyncModbusTcpClient
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.systemair.const import DOMAIN
 from custom_components.systemair.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import HOST, FakeUnit
+
+BAD_HOST = "vent..local"
+
+
+@pytest.fixture(autouse=True)
+def bad_host():
+    """Fail on the bad host name as Python does. The test package blocks the real lookup."""
+    connect = AsyncModbusTcpClient.connect
+
+    async def fake(self):
+        if self.comm_params.host == BAD_HOST:
+            BAD_HOST.encode("idna")
+        return await connect(self)
+
+    with patch.object(AsyncModbusTcpClient, "connect", fake):
+        yield
 
 
 async def submit(hass, **data):
@@ -38,6 +56,7 @@ async def test_new_unit(hass, unit):
         ("silent", "no_answer"),
         ("unit_id", "no_answer"),
         ("length", "no_answer"),
+        ("host", "cannot_connect"),
     ],
 )
 async def test_wrong_address(hass, unit, fault, error):
@@ -45,8 +64,13 @@ async def test_wrong_address(hass, unit, fault, error):
     if fault == "off":
         await unit.stop()
     unit.silent = fault == "silent"
-    unit.wrong_length = 501 if fault == "length" else None
-    result = await submit(hass, host=HOST, port=unit.port, unit_id=7 if fault == "unit_id" else 1)
+    unit.wrong_length = 201 if fault == "length" else None
+    result = await submit(
+        hass,
+        host=BAD_HOST if fault == "host" else HOST,
+        port=unit.port,
+        unit_id=7 if fault == "unit_id" else 1,
+    )
     assert result["errors"] == {"base": error}
 
     if fault == "off":
@@ -65,6 +89,7 @@ async def test_wrong_address(hass, unit, fault, error):
         {"host": " "},
         {"port": 0},
         {"port": 502.9},
+        {"unit_id": 0},
         {"unit_id": 256},
         {"unit_id": 1.9},
         {"scan_interval": 0},
@@ -121,7 +146,12 @@ async def test_two_forms_at_once(hass, unit):
 
 
 @pytest.mark.parametrize(
-    ("wrong", "error"), [({"port": 1}, "cannot_connect"), ({"unit_id": 7}, "no_answer")]
+    ("wrong", "error"),
+    [
+        ({"port": 1}, "cannot_connect"),
+        ({"host": BAD_HOST}, "cannot_connect"),
+        ({"unit_id": 7}, "no_answer"),
+    ],
 )
 async def test_new_address_is_checked(hass, unit, loaded, wrong, error):
     """A wrong address is not stored, and the entry goes on with the old one."""
@@ -141,6 +171,34 @@ async def test_new_address_is_checked(hass, unit, loaded, wrong, error):
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert loaded.state is ConfigEntryState.LOADED
+
+
+async def test_new_address_taken_during_the_check(hass, unit, loaded):
+    """Another entry got the address first: it is not stored twice, and the old one is used."""
+    flow = await loaded.start_reconfigure_flow(hass)
+    address = {"host": HOST, "port": 1, "unit_id": 1}
+
+    async def check(*args):
+        MockConfigEntry(domain=DOMAIN, data=address).add_to_hass(hass)
+        return {}
+
+    with patch("custom_components.systemair.config_flow._async_check", check):
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], address)
+    assert result["reason"] == "already_configured"
+    await hass.async_block_till_done()
+    assert loaded.data["port"] == unit.port
+    assert loaded.state is ConfigEntryState.LOADED
+
+
+async def test_new_address_while_busy(hass, unit, loaded):
+    """An entry that cannot be unloaded keeps its address, and the user is told."""
+    flow = await loaded.start_reconfigure_flow(hass)
+    with patch("custom_components.systemair.async_unload_entry", return_value=False):
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"host": HOST, "port": 1, "unit_id": 1}
+        )
+    assert result["errors"] == {"base": "busy"}
+    assert loaded.data["port"] == unit.port
 
 
 async def test_options(hass, loaded):

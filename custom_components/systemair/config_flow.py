@@ -27,9 +27,8 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
-    REG_SYSTEM_TYPE,
 )
-from .coordinator import create_client
+from .coordinator import async_read_unit, create_client
 
 # Whole numbers only: coercing would turn unit 1.9 into another unit
 SCAN_INTERVAL = vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL))
@@ -39,7 +38,8 @@ ADDRESS_SCHEMA = vol.Schema(
         vol.Required(CONF_HOST): vol.All(str, vol.Strip, vol.Length(min=1)),
         vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(int, vol.Range(min=1, max=65535)),
         vol.Required(CONF_UNIT_ID, default=DEFAULT_UNIT_ID): vol.All(
-            int, vol.Range(min=0, max=255)
+            int,
+            vol.Range(min=1, max=255),  # 0 is a broadcast, which any unit may answer
         ),
     }
 )
@@ -49,20 +49,18 @@ USER_SCHEMA = ADDRESS_SCHEMA.extend(
 
 
 async def _async_check(host: str, port: int, unit: int) -> dict[str, str]:
-    """Read the unit's model, and return the error to show if that fails."""
+    """Read the unit as a poll does, and return the error to show if that fails."""
     client = create_client(host, port)
     try:
         if not await client.connect():
             return {"base": "cannot_connect"}
-        response = await client.read_holding_registers(
-            address=REG_SYSTEM_TYPE - 1, count=1, device_id=unit
-        )
+        await async_read_unit(client, unit)
+    except ValueError:  # not a host name, such as "a..b"
+        return {"base": "cannot_connect"}
     except ModbusException:
         return {"base": "no_answer"}
     finally:
         client.close()
-    if response.isError() or len(response.registers) != 1:
-        return {"base": "no_answer"}
     return {}
 
 
@@ -101,6 +99,29 @@ class SystemairConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def _async_check_instead_of(
+        self, entry: ConfigEntry, user_input: dict[str, Any]
+    ) -> dict[str, str]:
+        """Check an address with the entry unloaded, and load the entry again if it is no good.
+
+        At the same address the entry's own connection may be the only one the unit serves.
+        """
+        if not entry.state.recoverable or not await self.hass.config_entries.async_unload(
+            entry.entry_id
+        ):
+            return {"base": "busy"}
+        good = False
+        try:
+            errors = await _async_check(
+                user_input[CONF_HOST], user_input[CONF_PORT], user_input[CONF_UNIT_ID]
+            )
+            self._abort_if_configured(user_input)  # by another flow, during the check
+            good = not errors
+        finally:
+            if not good:
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return errors
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -109,15 +130,8 @@ class SystemairConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             self._abort_if_configured(user_input)
-            # At the same address the entry's own connection may be the only one the unit serves
-            if entry.state.recoverable:
-                await self.hass.config_entries.async_unload(entry.entry_id)
-            errors = await _async_check(
-                user_input[CONF_HOST], user_input[CONF_PORT], user_input[CONF_UNIT_ID]
-            )
-            if errors:
-                self.hass.config_entries.async_schedule_reload(entry.entry_id)
-            else:
+            errors = await self._async_check_instead_of(entry, user_input)
+            if not errors:
                 return self.async_update_reload_and_abort(
                     entry,
                     unique_id=None,  # was made from the host before version 0.5

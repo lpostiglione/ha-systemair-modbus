@@ -20,7 +20,7 @@ async def test_ids_and_states(hass, loaded):
     entities = er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)
     states = {
         entity.entity_id: (
-            entity.unique_id.removeprefix(f"systemair_{ENTRY_ID}_"),
+            entity.unique_id.partition(f"systemair_{ENTRY_ID}_")[2],  # empty without the prefix
             state.state if (state := hass.states.get(entity.entity_id)) else None,
         )
         for entity in entities
@@ -159,20 +159,28 @@ async def test_quick_second_command_shows(hass, unit, loaded):
 
 
 @pytest.mark.parametrize(
-    ("polled", "panel", "stop_allowed", "service", "writes"),
+    ("polled", "panel", "service", "writes"),
     [
-        (0, 2, 1, "turn_off", [(101, 0)]),
-        (0, 2, 0, "turn_off", [(101, 1)]),
-        (2, 0, 1, "turn_on", [(101, 1)]),
+        # (level, manual stop allowed)
+        ((0, 1), (2, 1), "turn_off", [(101, 0)]),
+        ((0, 0), (2, 0), "turn_off", [(101, 1)]),
+        ((2, 0), (2, 1), "turn_off", [(101, 0)]),
+        ((2, 1), (2, 0), "turn_off", [(101, 1)]),
+        ((2, 1), (0, 1), "turn_on", [(101, 1)]),
+        ((2, 1), (0, 1), "toggle", [(101, 1)]),
+        ((0, 1), (2, 1), "toggle", [(101, 0)]),
+        ((1, 1), (4, 1), "decrease_speed", [(101, 1)]),
+        ((4, 1), (1, 1), "increase_speed", [(101, 2)]),
+        ((4, 1), (0, 1), "decrease_speed", [(101, 0)]),
     ],
 )
 async def test_panel_was_used_since_the_last_poll(
-    hass, unit, entry, polled, panel, stop_allowed, service, writes
+    hass, unit, entry, polled, panel, service, writes
 ):
-    """A command is not skipped because of a state that is no longer true."""
-    unit.registers |= {101: polled, 114: stop_allowed}
+    """A command goes by what the unit does now, not by the last poll."""
+    unit.registers[101], unit.registers[114] = polled
     assert await hass.config_entries.async_setup(entry.entry_id)
-    unit.registers[101] = panel
+    unit.registers[101], unit.registers[114] = panel
     await call(hass, "fan", service, FAN)
     assert unit.writes == writes
 

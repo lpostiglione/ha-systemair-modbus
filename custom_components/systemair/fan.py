@@ -57,12 +57,11 @@ class SystemairFan(SystemairEntity, FanEntity):
             return None
         return ranged_value_to_percentage(SPEED_RANGE, self._level)
 
-    async def _async_is_on_now(self) -> bool:
-        """Ask the unit before doing nothing: the panel can change it between two polls."""
+    async def _async_ask_unit(self) -> None:
+        """Poll before a command that depends on the state: the panel can have changed it."""
         await self.coordinator.async_refresh()
         if not self.coordinator.last_update_success:
             raise HomeAssistantError("The ventilation unit does not answer")
-        return self.is_on
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set the speed, rounded up to the next of the three levels."""
@@ -78,18 +77,27 @@ class SystemairFan(SystemairEntity, FanEntity):
         """Turn on, at the lowest speed if none is given. A running fan keeps its speed."""
         if percentage is not None:
             await self.async_set_percentage(percentage)
-        elif not await self._async_is_on_now():
+            return
+        await self._async_ask_unit()
+        if not self.is_on:
             await self.coordinator.async_write_register(REG_FAN_SPEED_LEVEL, SPEED_RANGE[0])
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off, or to the lowest speed if the unit does not allow a manual stop."""
+        await self._async_ask_unit()
         if self.coordinator.data[REG_FAN_ALLOW_MANUAL_FAN_STOP] == 1:
             await self.coordinator.async_write_register(REG_FAN_SPEED_LEVEL, 0)
-        elif await self._async_is_on_now():  # the lowest speed would start a fan that is off
+        elif self.is_on:  # the lowest speed would start a fan that is off
             await self.coordinator.async_write_register(REG_FAN_SPEED_LEVEL, SPEED_RANGE[0])
+
+    async def async_toggle(self, **kwargs: Any) -> None:
+        """Turn on or off."""
+        await self._async_ask_unit()
+        await super().async_toggle(**kwargs)
 
     async def async_increase_speed(self, percentage_step: int | None = None) -> None:
         """Go faster. Auto has no speed to start from, so there it goes to high."""
+        await self._async_ask_unit()
         if self.percentage is None:
             await self.async_set_percentage(100)
         else:
@@ -97,6 +105,7 @@ class SystemairFan(SystemairEntity, FanEntity):
 
     async def async_decrease_speed(self, percentage_step: int | None = None) -> None:
         """Go slower. Auto has no speed to start from, so there it goes to low."""
+        await self._async_ask_unit()
         if self.percentage is None:
             await self.async_set_percentage(1)
         else:

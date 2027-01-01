@@ -5,6 +5,7 @@
       "reconfigure_successful": "The unit is now used at the address you entered."
     },
     "error": {
+      "busy": "The integration is busy with the unit. Try again in a moment. If that does not help, restart Home Assistant.",
       "cannot_connect": "Nothing answers at this address and port. Check both, and that Home Assistant can reach the unit's network.",
       "no_answer": "Something answers at this address, but not a Systemair unit with this unit ID. If another program is connected to the unit, close it first."
     },

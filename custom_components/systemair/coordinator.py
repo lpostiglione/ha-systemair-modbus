@@ -29,6 +29,10 @@ _LOGGER = logging.getLogger(__name__)
 
 TIMEOUT = 5  # seconds, for connecting and for each answer
 
+# Modbus function codes
+READ_HOLDING_REGISTERS = 3
+WRITE_REGISTER = 6
+
 # What one poll reads: first register, numbered from 1 as in the manual, and count
 BLOCKS = (
     (101, 14),  # fan level, outputs, speeds, manual stop allowed
@@ -51,6 +55,20 @@ def create_client(host: str, port: int) -> AsyncModbusTcpClient:
     outlives its owner and then takes the unit away from the next client.
     """
     return AsyncModbusTcpClient(host, port=port, timeout=TIMEOUT, retries=0, reconnect_delay=0)
+
+
+async def async_read_unit(client: AsyncModbusTcpClient, unit: int) -> dict[int, int]:
+    """Read all registers the integration uses, or raise a ModbusException."""
+    data: dict[int, int] = {}
+    for first, count in BLOCKS:
+        response = await client.read_holding_registers(
+            address=first - 1, count=count, device_id=unit
+        )
+        # A refusal has another function code
+        if response.function_code != READ_HOLDING_REGISTERS or len(response.registers) != count:
+            raise ModbusIOException(f"No registers from {first} on: {response}")
+        data.update(enumerate(response.registers, first))
+    return data
 
 
 class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
@@ -115,20 +133,9 @@ class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
                     self._close()  # its answer may still come
                     raise
 
-    async def _async_read(self, client: AsyncModbusTcpClient) -> dict[int, int]:
-        data: dict[int, int] = {}
-        for first, count in BLOCKS:
-            response = await client.read_holding_registers(
-                address=first - 1, count=count, device_id=self._unit
-            )
-            if response.isError() or len(response.registers) != count:
-                raise ModbusIOException(f"No registers from {first} on: {response}")
-            data.update(enumerate(response.registers, first))
-        return data
-
     async def _async_update_data(self) -> dict[int, int]:
         try:
-            return await self._async_run(self._async_read)
+            return await self._async_run(lambda client: async_read_unit(client, self._unit))
         except (ConnectionError, ModbusException) as err:
             raise UpdateFailed(f"Modbus error: {err}") from err
 
@@ -143,8 +150,10 @@ class SystemairCoordinator(TimestampDataUpdateCoordinator[dict[int, int]]):
             )
         except (ConnectionError, ModbusException) as err:
             raise HomeAssistantError(f"Could not write to the ventilation unit: {err}") from err
-        # The unit answers a write with the same register and value
-        if response.isError() or (response.address, response.registers) != (register - 1, [value]):
+        # The unit confirms a write by repeating it. A refusal has another function code.
+        if response.function_code != WRITE_REGISTER or (
+            (response.address, response.registers) != (register - 1, [value])
+        ):
             raise HomeAssistantError(f"The ventilation unit refused the change: {response}")
         self.async_set_updated_data({**self.data, register: value})
         await self.async_request_refresh()  # the values that follow, such as the fan speeds
