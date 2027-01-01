@@ -94,3 +94,7 @@ pytest
 ```
 
 The constraints file picks the pymodbus version that Home Assistant itself uses. Test with that one: versions differ in how they reconnect.
+
+## License
+
+Licensed under [Apache 2.0](LICENSE). [docs/modbus_registers.md](docs/modbus_registers.md) is taken from Systemair's manual D24810; the license does not cover its content.
