@@ -67,21 +67,15 @@ class SensorDesc:
 
 @dataclass(frozen=True)
 class TemperatureDesc(SensorDesc):
-    """A temperature probe: a signed number of tenths of a degree."""
+    """A temperature: a signed number of tenths of a degree."""
 
     unit: str = UnitOfTemperature.CELSIUS
     device_class: SensorDeviceClass | None = SensorDeviceClass.TEMPERATURE
 
 
 SENSORS = (
-    # No statistics: the scale is not confirmed, a unit without a set point reads 0 either way
-    SensorDesc(
-        "Heating target",
-        REG_HC_TEMP_SP,
-        UnitOfTemperature.CELSIUS,
-        SensorDeviceClass.TEMPERATURE,
-        state_class=None,
-    ),
+    # A setting, so no statistics
+    TemperatureDesc("Heating target", REG_HC_TEMP_SP, state_class=None),
     TemperatureDesc("Supply air temperature", REG_HC_TEMP_IN1),
     TemperatureDesc("Extract air temperature", REG_HC_TEMP_IN2),
     TemperatureDesc("Overheat/Frost temperature", REG_HC_TEMP_IN4),
@@ -194,7 +188,8 @@ class SystemairRegisterSensor(SystemairEntity, SensorEntity):
         raw = data[self._desc.reg]
         if not isinstance(self._desc, TemperatureDesc):
             return raw
-        if data[REG_HC_TEMP_STATE] >> (self._desc.reg - REG_HC_TEMP_IN1) & 1:
+        probe = self._desc.reg - REG_HC_TEMP_IN1  # negative for the heating target
+        if probe >= 0 and data[REG_HC_TEMP_STATE] >> probe & 1:
             return None  # the unit reports a fault of this probe
         if raw >= 0x8000:
             raw -= 0x10000

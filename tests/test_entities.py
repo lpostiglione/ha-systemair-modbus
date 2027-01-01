@@ -32,7 +32,7 @@ async def test_ids_and_states(hass, loaded):
         f"button.{name}_filter_replaced": ("filter_replaced", "unknown"),
         f"fan.{name}_fan": ("fan", "on"),
         f"select.{name}_heating_level": ("heating_level", "Off"),
-        f"sensor.{name}_heating_target": ("208", "0"),
+        f"sensor.{name}_heating_target": ("208", "0.0"),
         f"sensor.{name}_supply_air_temperature": ("214", "19.0"),
         f"sensor.{name}_extract_air_temperature": ("215", "22.5"),
         f"sensor.{name}_overheat_frost_temperature": ("217", "18.8"),
@@ -222,6 +222,15 @@ async def test_heating_level(hass, unit, loaded):
     unit.registers[207] = 8
     await pass_time(hass, 22)
     assert hass.states.get(HEATING).state == "unknown"
+
+
+async def test_heating_target(hass, unit, entry):
+    """Tenths of a degree, from the unit and not from the level's name. Probes do not matter."""
+    unit.registers |= {207: 3, 208: 175, 219: 0b11111}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    state = hass.states.get("sensor.systemair_ventilation_heating_target")
+    assert state.state == "17.5"
+    assert hass.states.get(HEATING).state == "17 °C"
 
 
 async def test_faulty_probe(hass, unit, loaded):
