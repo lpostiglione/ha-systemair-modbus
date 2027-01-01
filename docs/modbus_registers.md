@@ -9,6 +9,9 @@ _This is the manual for firmware 5.x. Units with firmware 4.x follow the 2014 ed
 381–383, 508, 655, 710–716, 803 and 862. Such a unit returns 0 for them, not an error. So 803 would always read "no
 alarm" there; 801 exists in both._
 
+_Seen on a VSR150 with firmware 4.5.0: 208 is in tenths of a degree (170 at level 3), not in whole degrees as listed.
+Levels 1, 3 and 5 set 15, 17 and 19 °C, while 209–213 read 0, 150, 160, 170 and 180._
+
 ## 7.1 Registers for Fan Control
 
 | Name                          | Address | R/W | NVM | Scaling | Access (Reg/Coil) | Description/Remarks                                                                         |

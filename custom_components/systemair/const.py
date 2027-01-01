@@ -18,7 +18,7 @@ REG_HC_COOLER_TYPE = 202  # 0: No cooler, 1: Water cooler
 REG_HC_WC_SIGNAL = 204  # Cooler output (%)
 REG_HC_WH_SIGNAL = 205  # Analog heater output (%)
 REG_HC_TEMP_LVL = 207  # 0 Off/Summer, 1..5 levels
-REG_HC_TEMP_SP = 208  # readback °C (plain)
+REG_HC_TEMP_SP = 208  # readback (x10 °C; the manual says plain, a VSR150 disagrees)
 
 REG_HC_TEMP_IN1 = 214  # Supply (x10 °C)
 REG_HC_TEMP_IN2 = 215  # Extract (x10 °C)
